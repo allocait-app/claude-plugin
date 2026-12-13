@@ -3,7 +3,7 @@ name: allocait-compliance
 description: Check an Allocait portfolio against its own allocation rules, or work out the amounts that close the gap to them. Use when the user asks how far their portfolio is from their rules, wants a compliance check, or wants a rebalance preview.
 ---
 
-Allocait checks a portfolio against the user's own rules. It places no trade, connects to no brokerage and recommends nothing. Every verdict here is the user's own band or range, applied to prices the user supplies.
+Allocait checks a portfolio against the user's own rules. It places no trade, moves no money and recommends nothing. Every verdict here is the user's own band or range, applied to prices the user supplies.
 
 For a run with no one present, follow `allocait-brief` instead: it asks for no prices.
 

@@ -1,6 +1,6 @@
 ---
 name: allocait-rules
-description: Write or import rules text for an Allocait scenario, or edit its allocation bands and position-size ranges (long and short) directly. Use when the user wants to set up their rules, paste an investment policy statement, or edit their allocation bands.
+description: Write or import rules text for an Allocait scenario, or edit its allocation bands and position-size ranges (long and short) directly. Use when the user wants to set up their rules, paste notes or the limits they already give an agent to convert, or edit their allocation bands.
 ---
 
 A scenario's rules are the allocation band (and optional position-size ranges, one for long holdings and one for shorts) Allocait checks each asset class against. **Allocait never picks a range for you and never recommends an allocation.** Every number that ends up in a rule is the user's own; your job is to capture it accurately, show a diff before writing, and never invent or round a figure the user did not give you.
@@ -12,7 +12,7 @@ A scenario's rules are the allocation band (and optional position-size ranges, o
 ## Two ways to set rules
 
 - **`save_class_rule`**: one asset class's band, target, size range or short size range, keeping every other rule. Use this when the user changes one class ("set Equities to 43-67%").
-- **Rules text** (`preview_rules` / `apply_rules` / `restore_rules`): all the rules for one scenario as one text. Use this when the user has notes, a spreadsheet dump, or an investment policy statement to convert, or wants portable text they can read and edit outside Allocait.
+- **Rules text** (`preview_rules` / `apply_rules` / `restore_rules`): all the rules for one scenario as one text. Use this when the user has notes, a document or a spreadsheet dump to convert, or wants portable text they can read and edit outside Allocait.
 
 `apply_rules` is **absolute-state**: the text becomes all of the scenario's rules, and any class not in the text loses its rule. Neither tool renames, reorders, or deletes an asset class.
 
@@ -49,7 +49,39 @@ Every number in a rule is the user's own. Never suggest, round, fill in or adjus
 Ask plain questions instead of choosing numbers yourself:
 
 - No notes: ask a few plain questions, one at a time (which asset classes, and a min and max, plus an optional target, size range and short size range, for each).
-- With notes (pasted text, a spreadsheet dump, an investment policy statement): read the ranges out of that text instead of asking. Never invent a number that is not in the notes.
+- With notes (pasted text, a document, a spreadsheet dump): read the ranges out of that text instead of asking. Never invent a number that is not in the notes.
+
+## Limits the user already gives an agent
+
+Many users already type risk limits into an agent prompt. When they paste those sentences, turn them into rules text in one pass:
+
+0. Call `get_rules` for the scenario first. If it already has rules, start from its `rules_text` and add the user's sentences to it, or use `save_class_rule` for each class, because `apply_rules` drops every class the text leaves out.
+1. Read each sentence and write down the numbers the user wrote. Use only those numbers, as written. Do not suggest, round, tighten or fill in a number, and do not add a rule the user did not state.
+2. Map each sentence to one of three rules, and say which one you used:
+   - a share of the whole portfolio for a group of holdings ("tech between 23 and 37%", "keep 7% cash") is a **class band**: `min` and `max` on that class. When the user gives one side only, write that side and tell them the other reads as 0 or 100.
+   - a limit on one holding ("never more than 13% in one position") is a **position size range**: `position_size` with a `max` (and a `min` only if the user gave one). Allocait keeps it per class, so ask which classes it covers when the user did not say, and write it on those classes only.
+   - a limit on one short holding ("never short more than 5% in one name") is a **short size range**: `short_position_size`, on the classes the user names.
+3. A group the user names that is not a known class (for example "tech") becomes a custom class of that name. Say that the preview lists it under `classes_to_create`, and that holdings count toward it only after they are filed in it. Until then its total reads 0%, so a `min` above 0 reads as outside the band, and `check_trades` will say so. Tell the user this before the apply and ask whether to file holdings in the class first or leave the `min` out.
+4. List every sentence Allocait does not track under a plain heading, **Not monitored**, with the sentence quoted in the user's words. Never turn one into a nearby rule to make it fit. Allocait has no rule for a maximum number of positions, a daily or weekly loss limit, a stop or exit price, a drawdown, a leverage or margin limit, or when or how often to trade. Net and gross exposure show as a reading in `check_trades` and the snapshot, and no rule judges them. Whether shorts are allowed is a portfolio setting, not a rule. If a sentence fits none of these and you are unsure, list it there and ask.
+5. Show the user the rules text you wrote, the mapping (each sentence beside the rule it became), the **Not monitored** list and anything you had to assume. Then call `preview_rules` with that text and show its diff and any `issues`. Name every class the preview marks `removed`, since the apply would drop its rule. Do not call `apply_rules` yet.
+6. Ask in plain words whether to apply it, and call `apply_rules` only after a clear yes. If the user changes a sentence, write the text again and preview again.
+7. After the apply, offer one `check_trades` call (see `allocait-check`) on a change the user names. Without a change to check, say the check is there when they have one. For the prices:
+
+Every price is the user's. Allocait supplies none and fills none. For a price the user hasn't given, ask the user or use a source they trust. Never use a remembered or estimated price: a wrong price gives a wrong result.
+
+An example of the mapping, with made-up numbers. The user writes: "No Tech position over 13% of the book. Tech between 23 and 37%. Keep at least 7% cash. Stop out any loss of 9%." You write:
+
+```markdown
+---
+version: 1
+name: From my prompt
+classes:
+  Tech: { min: 23, max: 37, position_size: { max: 13 } }
+  Cash: { min: 7 }
+---
+```
+
+and tell the user: the first sentence became a position size range on Tech (it names the class; had it said only "no position over 13%", you would first ask which classes it covers), the second a band on Tech, the third a minimum on Cash (its maximum reads as 100), and under **Not monitored** you list "Stop out any loss of 9%". The example starts from a scenario with no rules; with existing rules you would add these lines to them, and the preview would show any class that is left out as `removed`.
 
 ## Preview before you write, always
 
@@ -58,6 +90,10 @@ Ask plain questions instead of choosing numbers yourself:
 Both tools take text of at most 102,400 bytes (100 KiB) that describes at most 500 classes, and refuse anything larger. A parse error (missing frontmatter, a class with no min, max or size range, an unknown key, a duplicate class name, a target outside its own band, ...) fails with `RULES_INVALID` and every issue found, before anything reaches the database. A warning (e.g. targets or minimums summing over 100%) never blocks the preview or the write; it comes back in `issues` alongside the diff, so surface it to the user but do not treat it as a failure.
 
 `apply_rules` saves a **restore point** of the scenario's prior rules before writing and returns its id as `restore_point_id`. Mention `restore_rules` (takes a `restore_point_id`) as the undo path. It puts the rules back exactly as they were at that point, so changes made after it are undone too, and it saves a fresh restore point first, so a restore can itself be undone. A class the original import created gets deleted on restore only if nothing still references it (no position rule, position, or watchlist item).
+
+After a rules save succeeds, tell the user once per session where to check it, not after every call. Name the scenario you wrote to. They open Allocation, then the Rules tab, and pick that scenario with the chevron beside the scenario's name at the top of the Rules tab (the top bar's scenario switcher changes which scenario is active, so it is not the one to use), because the tab opens on the active scenario (or on a chooser when none is set) and the scenario you wrote to may be another one. Do not offer to make it active unless they ask. They check each class's ranges against what they said; if a class's rule was changed, its past values are under the class name there. These are the user's own numbers read back: Allocait shows them and does not say they are right. If something is off, they tell you and you correct it through the same preview and confirm steps, not by saving again on your own.
+
+For rules, the user can also ask for the earlier ones back: `restore_rules` with the `restore_point_id` does it.
 
 ## `save_class_rule`: one class, everything else kept
 
@@ -74,7 +110,7 @@ It returns the rule before and after, and a `restore_point_id`, so `restore_rule
 ## When the connection can only read
 
 `READ_ONLY_KEY` or `OAUTH_WRITE_NOT_GRANTED` means this connection can only read. Don't retry. Tell the user what couldn't be written and that nothing was changed.
-To allow changes, the user opens Allocait, sets this app's access to Read and change under Settings › Agents, and starts a new chat. Reconnecting alone can keep the old access.
+To allow changes, the user opens Allocait, sets this app's access to Read and change under Settings › Apps, and starts a new chat. Reconnecting alone can keep the old access.
 A message that says this account's agent access is read-only has no setting that lifts it. Show it as it is and don't suggest one.
 
 ## Error codes

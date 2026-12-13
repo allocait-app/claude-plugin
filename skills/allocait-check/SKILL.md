@@ -14,7 +14,7 @@ This checks a change against the rules the user wrote and returns facts. It does
 - `trades` (1 to 50): each `{ symbol, side, shares }` or `{ symbol, side, notional }`, with exactly one of `shares` or `notional` (dollars), greater than 0. `side` is the direction of the change the user asked about: `BUY` adds shares, `SELL` removes them. Several changes in one call are a basket, applied together. A `SELL` larger than the shares held is refused, never trimmed, unless the portfolio has Allow shorts on: then a `SELL` can take a holding below zero, a `BUY` can take a short above it, and `shares_after` in the result is signed (negative is a short). An Options holding never goes below zero. For a symbol the portfolio doesn't hold, add `asset_class` (a name, alias or id).
 - `prices`: `{ "SYMBOL": number }` for every non-cash symbol the portfolio holds and every symbol in `trades`, except a held option with a mark (it counts at the user's own mark) or one that expired (it counts 0). These are the user's prices. Allocait supplies none and fills none. Ask for any the user hasn't given, or use a source they trust. Never use a remembered or estimated price.
 
-If the user names no change, do not call `check_trades`. Say you can check a specific change they describe.
+If the user names no change, do not call `check_trades`. Say you can check a specific change they describe. When holdings changed at the broker, refresh them first (`allocait-portfolio-upkeep`) and then check.
 
 Steps: `list_portfolios` for the `portfolio_id`. Call `check_trades` with the change exactly as the user described it and every price the user has given (send `prices: {}` if none). If it answers `PRICES_INCOMPLETE`, the message names every symbol that still needs a price: ask the user for all of them in one message, then call again. Use the amounts the user gave. Don't change them to make a check pass.
 
@@ -60,6 +60,12 @@ These are the sentences Allocait shows people to paste into an agent's standing 
 > Use only the numbers I give you. Never suggest, round or fill in a number for my rules. If I have no number for something, leave it out and say so.
 
 > Before I place a trade, call check_trades with the change I describe and the prices I give you. Tell me which of my rules it puts outside range and which it leaves further outside. Do not tell me to buy, sell or hold anything. Do not change the amounts to make a check pass. If a call fails, say there is no result. Allocait can't approve, stop or place an order.
+
+## Keep the check for the next session
+
+After the first `check_trades` that returns a result, offer once to give the user this line to keep in their app's project or custom instructions, so the check runs in later conversations too. The user adds it themselves: write it nowhere. Don't offer it again if they decline.
+
+> Before any order, call Allocait check_trades with the proposed trades and a price for every symbol I trade or hold. Show me the result. With Read and change access, record the new total with save_position after a fill. On a Read only connection, tell me the new total so I can record it. If the call fails, place nothing.
 
 ## What this skill never does
 

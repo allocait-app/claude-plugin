@@ -25,11 +25,12 @@ On a signed-in connection the snapshot carries `standing` even with no prices: t
 - Keep a short note of what you reported: each range's `status`, each monitor's `state`, `close_state` and `last_evaluated_date`, each playbook's `blank_count`, any expired symbol. Allocait stores no run history.
 - The first run, or a run with no note, states the whole picture and says it is the starting point: how many classes and positions are inside, below or above their ranges, each monitor's `close_state`, today's blanks, any expired option.
 - Later runs report only what changed since the note: a range left or re-entered, a monitor whose `state` or `close_state` changed, a playbook newly listed in `playbooks_needing_input`, an option that expired. Several days of the same state is not news. A `CONFIRMED` close with `consecutive_closes` 1 is new once per `last_evaluated_date`; runs between closes see the same value.
+- For each monitor you report as changed, name the date of its level: `recorded_low_date` (and `recorded_high_date` for a range) from the snapshot's `monitors` row with the same `monitor_id` and symbol. Give the date only; how old it is, is the user's call. `standing.monitors` carries no level or date.
 - When nothing changed, say nothing, or one line saying so if the user asked for a line.
 - Any threshold, such as how near an edge counts or how old a level is, is the user's own. If the user gave you one, apply theirs and say so.
 - Don't call a change good or bad, and don't tell the user to buy, sell or hold.
 
-Example, run two: "Standing as of Oct 21, 5:35 pm. 1 range left: ALFA is above its size range. 1 monitor changed: BRAV closed past its level (1 close, Oct 21). 3 blanks today in the Levels playbook."
+Example, run two: "Standing as of Oct 21, 5:35 pm. 1 range left: ALFA is above its size range. 1 monitor changed: BRAV closed past its level (1 close, Oct 21; level dated Oct 14). 3 blanks today in the Levels playbook."
 
 ## Record Input values from the user's messages
 
@@ -41,5 +42,5 @@ If the user asks you to keep an Input current from their email or messages, such
 4. After a yes, `record_input_values` with `entries: [{input, date, value, symbol?}]`. Send each input, symbol and date once. Send no `null`: a `null` deletes a value, and only the user can ask for that.
 
 `READ_ONLY_KEY` or `OAUTH_WRITE_NOT_GRANTED` means this connection can only read. Don't retry. Tell the user what couldn't be written and that nothing was changed.
-To allow changes, the user opens Allocait, sets this app's access to Read and change under Settings › Agents, and starts a new chat. Reconnecting alone can keep the old access.
+To allow changes, the user opens Allocait, sets this app's access to Read and change under Settings › Apps, and starts a new chat. Reconnecting alone can keep the old access.
 A message that says this account's agent access is read-only has no setting that lifts it. Show it as it is and don't suggest one.
