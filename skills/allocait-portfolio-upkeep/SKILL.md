@@ -1,6 +1,6 @@
 ---
 name: allocait-portfolio-upkeep
-description: Record in Allocait the trades and cash movements the user already made elsewhere, or size a position inside the user's own range. Use when the user reports a trade (buy, sale or short sale), an option's premium or expiry, an inverse or leveraged fund, a deposit or withdrawal, or holdings they already own, or asks what size would fit their range.
+description: Record in Allocait the trades and cash movements the user already made elsewhere, or size a position inside the user's own range. Use when the user reports a trade (buy, sale or short sale), an option's premium or expiry, an inverse or leveraged fund, a deposit or withdrawal, or holdings they already own, asks what size would fit their range, or asks to refresh or sync Allocait from their broker.
 ---
 
 Allocait never executes anything against a brokerage. These tools only update Allocait's own record of what the user holds, after they tell you about something that already happened (a trade they placed elsewhere, cash moved in the real world), or help them size a position inside the range they set.
@@ -59,6 +59,36 @@ Use this to record many holdings at once, for example from a statement the user 
 - `price` is needed on rows whose shares change; it can be left out on unchanged rows.
 - The call is all or nothing: if one change fails (for example, insufficient cash), nothing is applied.
 
+## Copy holdings from the broker (first time)
+
+Use this when the user asks to copy their broker's holdings into an Allocait portfolio that has none recorded. It needs the user present. Later syncs use "Refresh from the broker" below.
+
+1. `list_portfolios` for the `portfolio_id` and the recorded `holdings`; read the recorded cash from the cash row in `get_portfolio_snapshot` `positions`.
+2. Read the broker's positions, cash and one quote per symbol in a single pass, through the user's own broker connection. If there is no broker tool, ask the user to paste them.
+3. Classes: call `get_rules` for the class names (`asset_classes`) and map each holding from the broker's own instrument type to one of them, for example stocks, ETFs and mutual funds to Equities, crypto to Crypto, options to Options, bond funds to Fixed Income. Use only names the user's rules list. Show the mapping as one table in the preview and ask once for the whole list, not per holding. Ask separately about money-market and sweep funds, which can be filed under Cash. Send `asset_class` on every new row once the user approves, and always `Options` for an option.
+4. Price each row at the last price or average cost the broker connection returns, and name that source in the preview. An option's price is the per-share premium (a broker's per-contract figure divided by 100), and shares are contracts x 100. This first copy is the one case where a quote is the booked price. Say it writes BUY rows to the action log, and use the same number in the deposit and in the row.
+5. Before any deposit, check Allow shorts (for a short), the class and the symbols, and get the user's yes on the preview. The deposit is a separate, committed call, so a refused copy afterward would leave it behind.
+6. If the broker reports negative cash or a margin loan, record nothing for it and make no deposit to cover it. State the figure to the user, say Allocait records no borrowing and that percents are of gross holdings plus recorded cash, and ask whether to continue with cash 0.
+7. Deposit once: the sum of long shares x price, plus the broker's cash, minus short proceeds (a short sale credits Cash), minus the cash Allocait already records. A sweep or money-market fund filed under Cash counts once, as a holding: ask which cash figure it is part of and take it out of the broker's cash before summing. If the result is 0 or less, record no deposit. Send it with `record_cash_movement` and one fixed `idempotency_key`; on a retry reuse the same key and amount.
+8. `replace_positions` with every holding at those prices. An `INSUFFICIENT_CASH` `deposit_needed` is only the shortfall and leaves out cash the broker holds. Afterward list `unclassified` and say those holdings are not judged by any rule.
+9. Broker symbols must be upper-case tickers with a dot for a class (`ALFA.B`), and option symbols with no padding spaces.
+
+## Refresh from the broker
+
+Use this when the user asks to refresh or sync Allocait from their broker. It is a write (`replace_positions`, which replaces holdings and can move cash), so it needs the user present. With no one present, follow the `allocait-brief` rule: list what would change, apply nothing.
+
+1. `list_portfolios` for the `portfolio_id` and the recorded `holdings`.
+2. Read the user's positions and cash through the user's own broker connection, because they asked to refresh from it. Allocait reads no broker and you place no order. If there is no broker tool, ask the user to paste the positions and cash.
+3. Build the full `replace_positions` list: every non-cash holding with the broker's share count. Options are contracts x 100, with the premium the user or the broker gives. Ask the user whether a sweep or money-market fund is recorded as a holding filed under Cash; it counts as cash, so never send it as the cash row, and say which of the broker's cash figures it is part of. Send `moves` and `mark` only if the user gave them. Send `asset_class` for a new holding once the user approves a class table, as in the first-copy steps; leave it out for a holding already recorded.
+4. Prices. On a later refresh, a row whose shares changed, or that closes, is booked at the price the user traded at, so `price` is the fill price from the broker's order or activity history if the connection exposes it, otherwise ask the user. A current quote is not a trade price. Leave `price` out on unchanged rows.
+5. A recorded holding the broker no longer shows needs an explicit `{ symbol, shares: 0, price }` row, with the price the user sold at. Say which holdings you would close and get the user's yes first. Never leave one out. For an option that disappeared, ask the user what happened and never infer it (`price: 0` only for one that expired, after they say so).
+6. Cash: `replace_positions` moves cash by each share change times its price, so the fill prices in step 4 decide Allocait's balance, and the call is refused if recorded cash can't cover a buy or a cover. A gap between Allocait's cash and the broker's after the call can remain (fees, dividends and interest are not recorded). Compare cash with any Cash-class holding counted in, not the broker's cash line alone. Report both figures as a fact and ask. Record a deposit or withdrawal only if the user says they made one (see Holdings the user already owned and `INSUFFICIENT_CASH` below), never to make the numbers match.
+7. Then read where the user stands, as after the first holdings (see Holdings the user already owned): `get_portfolio_snapshot` with no `prices`, reporting `standing` with `as_of` and counts first. Ask for prices only when the user wants values.
+
+Every price is the user's. Allocait supplies none and fills none. For a price the user hasn't given, ask the user or use a source they trust. Never use a remembered or estimated price: a wrong price gives a wrong result.
+
+For example, with ALFA recorded at 41 shares, BRAV at 13 and the broker showing ALFA 52, BRAV gone and cash 7,143: ask for the fill prices of the ALFA buy and the BRAV sale, ask before closing BRAV, send ALFA 52 and `{ symbol: "BRAV", shares: 0, price }` together, then name any difference between Allocait's cash and 7,143.
+
 ## `record_cash_movement`: deposits and withdrawals
 
 Pass `direction` (`DEPOSIT` or `WITHDRAW`), a positive `amount` and an `idempotency_key`: one unique string per movement, reused on a retry so it can't be recorded twice. A `WITHDRAW` larger than the cash balance is refused.
@@ -66,6 +96,12 @@ Pass `direction` (`DEPOSIT` or `WITHDRAW`), a positive `amount` and an `idempote
 ## Holdings the user already owned
 
 Allocait settles every buy against recorded cash. To record holdings the user owned before they started using Allocait, first deposit their value plus any cash not already in the balance with `record_cash_movement`, then record the holdings with `replace_positions`.
+
+After a holdings save succeeds, tell the user once per session where to check it, not after every call. They open Positions in Allocait and check the share counts and cash against what they told you. These are the user's own numbers read back: Allocait shows them and does not say they are right. If something is off, they tell you; show the correction and ask before you save again, as above, not a silent second save.
+
+After the first holdings are recorded, call `get_portfolio_snapshot` with no `prices`. If it carries `standing`, state where the user stands against their own ranges: counts first (classes and holdings inside, below, above their ranges, and what stands outside), with the `as_of` date, and no verdict or advice. If it has no `standing` (a key-only connection, or no active scenario), report what the snapshot states and run no check; for no active scenario say so in one line and pick none. Name Positions and Allocation as where to confirm what was saved.
+
+On a signed-in connection the snapshot carries `standing` even with no prices: the user's percents against their own ranges, read from Allocait's last quote at `as_of` (`as_of` is null when no stored quote was used). Answer "where do I stand" from it, say where it comes from and give `as_of`. It is not a price: never state or work out a price from it. When `positions` and `classes` are null nothing could be read: `not_read` names the holdings and `why_not_read` says why, so report no sizes. `standing.key` defines the labels. The `compliance` block, dollar values, rebalance amounts and checks still need the user's prices.
 
 ## `calculate_position_size`: a calculation, no write
 
@@ -88,9 +124,13 @@ Sizing a short: pass `direction` `short`, the class rule's short size range as `
 ## When the connection can only read
 
 `READ_ONLY_KEY` or `OAUTH_WRITE_NOT_GRANTED` means this connection can only read. Don't retry. Tell the user what couldn't be written and that nothing was changed.
-To allow changes, the user opens Allocait, sets this app's access to Read and change under Settings › Agents, and starts a new chat. Reconnecting alone can keep the old access.
+To allow changes, the user opens Allocait, sets this app's access to Read and change under Settings › Apps, and starts a new chat. Reconnecting alone can keep the old access.
 A message that says this account's agent access is read-only has no setting that lifts it. Show it as it is and don't suggest one.
 
 ## Error codes
 
 `WOULD_CLOSE_POSITIONS` (holdings left out of `replace_positions`; include them, or close one with a `shares: 0` row only if the user no longer holds it), `INSUFFICIENT_CASH` (the message names how much more cash the trades need; record a deposit only if the user made one that isn't recorded, otherwise ask the user), `PRICES_INCOMPLETE` (a changed holding without a price), `NOT_FOUND` (an id you do not own), `INVALID_INPUT` (for example, a `CASH` row: cash moves only with `record_cash_movement`; a negative `shares` while Allow shorts is off; a negative `shares` for an Options holding; a `moves` outside 1, 2, 3, -1, -2 and -3, or other than 1 on cash or an Options holding; a `mark` on a holding outside Options; or a trade too large to record), `IN_USE` (turning Allow shorts off while a short is held), `READ_ONLY_KEY` or `OAUTH_WRITE_NOT_GRANTED` (the connection can only read; don't retry). Tell the user in plain words what went wrong and what happens next.
+
+## Want it on a schedule?
+
+When the work here is done, ask once whether the user wants a brief on a schedule. If so, point them to the Schedule it section of the scheduled brief guide in Allocait's docs. The schedule is set in the user's own app, never in Allocait.

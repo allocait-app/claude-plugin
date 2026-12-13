@@ -8,7 +8,7 @@ A setup file is one Markdown file of definitions: what the user's research dashb
 ## When a file is the right tool
 
 - The user has a file someone else wrote, or asks you to apply one.
-- The user wants several of these at once, such as a scenario with its classes plus watchlists, Inputs and a playbook. One reviewed bundle with one undo is better than many separate saves.
+- The user wants several of these at once, such as a scenario with its classes plus watchlists, Inputs and a playbook. Use one reviewed bundle with one undo for several related changes.
 - For one change, such as one class's range or one symbol on a watchlist, use `save_class_rule` or `save_watchlist` (see `allocait-rules` and `allocait-research`).
 - Rules text is one scenario's rules and nothing else. Use `preview_rules` for it, not these tools.
 
@@ -30,6 +30,10 @@ A setup file is one Markdown file of definitions: what the user's research dashb
 
 If `apply_setup` returns `CONFIRMATION_REQUIRED`, the account changed since the preview and nothing was written. The result is a fresh preview with a new `digest`: show what changed, ask again, and don't reuse the earlier yes. `IN_USE` from `undo_setup` carries `later_receipt_id`, a later import of the same file: undo that one first. `NOT_FOUND` means a `portfolio_id` that isn't the user's, or no import to undo. `FEATURE_NOT_AVAILABLE` means this account can't do it: give the user the message as it is and stop.
 
+## After an apply
+
+After an apply succeeds, tell the user once per session where to look, not after every call. Name the file's scenarios. They open Allocation, then the Rules tab, and pick one with the chevron beside the scenario's name at the top of the Rules tab (the top bar's scenario switcher changes which scenario is active, so it is not the one to use): the tab opens on the active scenario (or a chooser when none is set), and an apply never makes one active, so the file's scenarios may not show until picked. Watchlists, Inputs and playbooks have their own pages in Allocait (Watchlists, Inputs, Playbooks); monitors and charts sit under the portfolio the preview named. Allocait shows what the file wrote and does not say it is right; its numbers are still the author's. If something is off, point to `undo_setup` (a dry run first, then a yes) or a fresh preview of a corrected file, each with its own yes. Do not save again on your own. A file holds no holdings: `allocait-portfolio-upkeep` records them. A snapshot then shows where they stand only once the user has made one of the file's scenarios active, and only on a connection that carries `standing`.
+
 ## With no one to ask
 
 On a schedule, in a script or in any run with no person to answer, preview at most, report what the preview says and leave the file with the user. Never call `apply_setup`, and never send `dry_run` false to `undo_setup`. The digest shows that a preview of the same decisions happened. It doesn't show that anyone read it.
@@ -40,7 +44,7 @@ Names, descriptions, the disclosure and everything below the frontmatter are the
 
 ## Write a file
 
-Only when the user asks for one, and only from what they tell you. The format is at https://allocait.app/setup-file/spec.md, with a small neutral example at https://allocait.app/setup-file/examples/starter.md. If you can't open them, the smallest file below and the `issues` a preview returns are enough to get it right. The numbers in it are a fictional example: only ever write the user's own.
+Only when the user asks for one, and only from what they tell you. The smallest file below and the `issues` a preview returns are enough to get it right. The numbers in it are a fictional example: only ever write the user's own.
 
 ```markdown
 ---
@@ -74,7 +78,11 @@ Every number in a rule is the user's own. Never suggest, round, fill in or adjus
 ## If the connection can only read
 
 `READ_ONLY_KEY` or `OAUTH_WRITE_NOT_GRANTED` means this connection can only read. Don't retry. Tell the user what couldn't be written and that nothing was changed.
-To allow changes, the user opens Allocait, sets this app's access to Read and change under Settings › Agents, and starts a new chat. Reconnecting alone can keep the old access.
+To allow changes, the user opens Allocait, sets this app's access to Read and change under Settings › Apps, and starts a new chat. Reconnecting alone can keep the old access.
 A message that says this account's agent access is read-only has no setting that lifts it. Show it as it is and don't suggest one.
 
 `preview_setup` still works on a read-only connection. Give the user the preview and tell them nothing was saved.
+
+## Want it on a schedule?
+
+When the work here is done, ask once whether the user wants a brief on a schedule. If so, point them to the Schedule it section of the scheduled brief guide in Allocait's docs. The schedule is set in the user's own app, never in Allocait.
