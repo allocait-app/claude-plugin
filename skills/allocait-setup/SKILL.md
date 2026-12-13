@@ -1,6 +1,6 @@
 ---
 name: allocait-setup
-description: Set up an Allocait account from an ALLOCAIT.md setup file, one reviewed bundle the user can undo that adds scenarios with their ranges, custom asset classes, watchlists, Inputs, playbooks, monitors and charts. Use when the user has a setup file someone sent them, wants many of these created at once, or asks you to write one. Previews first and applies only after the user says yes.
+description: Set up an Allocait account from an Allocait setup file, one reviewed bundle the user can undo that adds scenarios with their ranges, custom asset classes, watchlists, Inputs, playbooks, monitors and charts. Use when the user has a setup file someone sent them, wants many of these created at once, or asks you to write one. Previews first and applies only after the user says yes.
 ---
 
 A setup file is one Markdown file of definitions: what the user's research dashboard is made of. It never holds a holding, a cash balance, a price, a recorded value, a level or the active scenario. The user reads a preview, says yes, and Allocait adds what the preview showed as one bundle they can undo. Every number in a file is its author's. Allocait writes none, and neither do you.
@@ -18,7 +18,7 @@ A setup file is one Markdown file of definitions: what the user's research dashb
 2. Call `preview_setup` with `setup`. It writes nothing. With one portfolio, leave `portfolio_id` out. When the file has a `portfolio` block and the user has several, the result's `choose_portfolio` lists them: ask which, then preview again with its `portfolio_id`.
 3. A file with errors comes back as `INVALID_INPUT` with every error in `issues`. Fix each one and preview again. A file someone else wrote stays the author's: show the user the errors and ask before you change a word of it.
 4. Before you ask for a yes, show the user, in plain words:
-   - who wrote it (`file.author`), its name and revision, the `disclosure` in the author's own words, and the `note` the preview returns, as it is;
+   - who wrote it (`author` under `file`), its name and revision, the `disclosure` in the author's own words, and the `note` the preview returns, as it is;
    - the counts: `new`, `update`, `same`, `kept` and `left_out`;
    - every item that isn't new, with its `reason` (`key` explains each code). Above all each `kept` item, which the user already has by that name and which stays theirs, each `left_out` item, which is not added, and anything an update takes out of a list (`removes`);
    - every description in the file in full, an Input's and a playbook's above all, because an agent that records values later reads an Input's description back;
